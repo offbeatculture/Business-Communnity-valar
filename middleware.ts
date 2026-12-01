@@ -151,7 +151,7 @@ if (!skipSetupCheck && !isProfileComplete) {
     const [{ data: subs }, { data: who }, { data: kr }] = await Promise.all([
       supabase
         .from("subscriptions")
-        .select("status, tier, expires_at, recurring_status, razorpay_subscription_id")
+        .select("status, expires_at, recurring_status, razorpay_subscription_id")
         .eq("user_id", user.id),
       supabase.from("profiles").select("role").eq("user_id", user.id).maybeSingle(),
       // Database helper: true for current Karma Recode members (and the team).
@@ -159,8 +159,10 @@ if (!skipSetupCheck && !isProfileComplete) {
     ])
 
     const isTeam = ["admin", "recording_admin", "staff"].includes(who?.role ?? "")
+    // Any tier counts: 'library' is just the database default for members
+    // added by the team, and is the same Lifinity Membership.
     const hasLiveSub = (subs ?? []).some(
-      (s) => s.status === "active" && s.tier === "membership" && s.expires_at > nowIso
+      (s) => s.status === "active" && s.expires_at > nowIso
     )
     const hasLiveKarmaRecode = kr === true
 
