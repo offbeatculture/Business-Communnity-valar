@@ -20,6 +20,7 @@ import {
   flattenNav,
   isItemActive,
   memberNavFor,
+  type MemberNavOptions,
   recordingAdminNav,
 } from "@/lib/nav"
 // The admin console sidebar is hidden below md, so on mobile this drawer
@@ -44,11 +45,11 @@ type TopBarProps = {
     avatar_url: string | null
     role?: "member" | "staff" | "admin" | "recording_admin"
   } | null
-  /** Adds the Karma Recode tab to the mobile menu. */
-  showKarmaRecode?: boolean
+  /** Which extra member tabs to show in the mobile menu. */
+  nav?: MemberNavOptions
 }
 
-export function TopBar({ profile, showKarmaRecode = false }: TopBarProps) {
+export function TopBar({ profile, nav = {} }: TopBarProps) {
   const router = useRouter()
   const pathname = usePathname()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -170,7 +171,7 @@ export function TopBar({ profile, showKarmaRecode = false }: TopBarProps) {
             menuOpen ? "translate-y-0" : "-translate-y-4"
           )}
         >
-          {flattenNav(memberNavFor(showKarmaRecode)).map((item) => {
+          {flattenNav(memberNavFor(nav)).map((item) => {
             const isActive = isItemActive(pathname, item.href)
 
             return (

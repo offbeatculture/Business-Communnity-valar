@@ -148,7 +148,7 @@ if (!skipSetupCheck && !isProfileComplete) {
     // lapsed row away from 'active'.
     const nowIso = new Date().toISOString()
 
-    const [{ data: subs }, { data: who }, { data: kr }] = await Promise.all([
+    const [{ data: subs }, { data: who }, { data: kr }, { data: courses }] = await Promise.all([
       supabase
         .from("subscriptions")
         .select("status, expires_at, recurring_status, razorpay_subscription_id")
@@ -156,6 +156,8 @@ if (!skipSetupCheck && !isProfileComplete) {
       supabase.from("profiles").select("role").eq("user_id", user.id).maybeSingle(),
       // Database helper: true for current Karma Recode members (and the team).
       supabase.rpc("can_view_karma_recode"),
+      // True when they've bought at least one single course (course_access).
+      supabase.rpc("has_course_access"),
     ])
 
     const isTeam = ["admin", "recording_admin", "staff"].includes(who?.role ?? "")
@@ -175,8 +177,12 @@ if (!skipSetupCheck && !isProfileComplete) {
     )
 
     if (!isTeam && !hasLiveSub && !hasLiveKarmaRecode && !autopayGrace) {
+      // Bought single courses but not Lifinity: only their courses.
+      const onCourses = pathname === "/my-courses" || pathname.startsWith("/my-courses/")
+      if (courses === true && onCourses) return supabaseResponse
+
       const url = request.nextUrl.clone()
-      url.pathname = "/renew"
+      url.pathname = courses === true ? "/my-courses" : "/renew"
       url.search = ""
       return NextResponse.redirect(url)
     }

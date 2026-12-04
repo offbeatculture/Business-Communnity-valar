@@ -39,6 +39,7 @@ import {
   Webhook,
   ShoppingCart,
   HeartPulse,
+  GraduationCap,
 } from "lucide-react"
 
 export type NavLeaf = { label: string; href: string; icon: LucideIcon }
@@ -96,19 +97,28 @@ export const memberNav: NavEntry[] = [
   { label: "My Profile", href: "/profile", icon: User },
 ]
 
-/**
- * The member menu for one person. Karma Recode buyers (and the team) get an
- * extra "Karma Recode" tab straight after Recordings; everyone else never
- * sees it.
- */
-export function memberNavFor(showKarmaRecode: boolean): NavEntry[] {
-  if (!showKarmaRecode) return memberNav
+export type MemberNavOptions = {
+  /** Karma Recode buyers (and the team): a "Karma Recode" tab after Recordings. */
+  karmaRecode?: boolean
+  /** Bought at least one single course: a "My Courses" tab. */
+  myCourses?: boolean
+  /** Bought courses but has no Lifinity: only My Courses and My Profile. */
+  coursesOnly?: boolean
+}
+
+/** The member menu for one person. */
+export function memberNavFor(opts: MemberNavOptions = {}): NavEntry[] {
+  const myCourses: NavLeaf = { label: "My Courses", href: "/my-courses", icon: GraduationCap }
+  if (opts.coursesOnly) {
+    return [myCourses, { label: "My Profile", href: "/profile", icon: User }]
+  }
+
   const at = memberNav.findIndex((item) => !isGroup(item) && item.href === "/content")
-  return [
-    ...memberNav.slice(0, at + 1),
-    { label: "Karma Recode", href: "/karma-recode", icon: Sparkles },
-    ...memberNav.slice(at + 1),
+  const extra: NavEntry[] = [
+    ...(opts.karmaRecode ? [{ label: "Karma Recode", href: "/karma-recode", icon: Sparkles }] : []),
+    ...(opts.myCourses ? [myCourses] : []),
   ]
+  return [...memberNav.slice(0, at + 1), ...extra, ...memberNav.slice(at + 1)]
 }
 
 /** Bottom tab bar — five is the most that fits at 375px. */
@@ -121,6 +131,12 @@ export const mobileTabs: NavLeaf[] = [
 ]
 
 // ─── Admin console ──────────────────────────────────────────
+
+/** Bottom tab bar for people who only bought courses. */
+export const coursesOnlyTabs: NavLeaf[] = [
+  { label: "My Courses", href: "/my-courses", icon: GraduationCap },
+  { label: "Profile", href: "/profile", icon: User },
+]
 
 export const adminNav: NavEntry[] = [
   { label: "Overview", href: "/admin/staff", icon: LayoutDashboard },
@@ -135,6 +151,7 @@ export const adminNav: NavEntry[] = [
       { label: "All Members", href: "/admin/members", icon: Users },
       { label: "Add Member", href: "/admin/members/create", icon: UserPlus },
       { label: "Karma Recode", href: "/admin/members/karma-recode", icon: Sparkles },
+      { label: "Course Access", href: "/admin/members/courses", icon: GraduationCap },
       { label: "Temp Password", href: "/admin/temp-password", icon: KeyRound },
     ],
   },

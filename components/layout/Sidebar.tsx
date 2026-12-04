@@ -16,6 +16,7 @@ import {
   isGroup,
   isItemActive,
   memberNavFor,
+  type MemberNavOptions,
   recordingAdminNav,
   type NavEntry,
   type NavGroup,
@@ -42,11 +43,11 @@ type SidebarProps = {
   } | null
   /** "admin" renders the dedicated console shell. Defaults to member. */
   variant?: "member" | "admin"
-  /** Adds the Karma Recode tab to the member menu. */
-  showKarmaRecode?: boolean
+  /** Which extra member tabs to show (Karma Recode, My Courses, courses-only). */
+  nav?: MemberNavOptions
 }
 
-export function Sidebar({ profile, variant = "member", showKarmaRecode = false }: SidebarProps) {
+export function Sidebar({ profile, variant = "member", nav = {} }: SidebarProps) {
   const pathname = usePathname()
   const entry = consoleEntry(profile?.role)
 
@@ -108,7 +109,7 @@ export function Sidebar({ profile, variant = "member", showKarmaRecode = false }
       </div>
 
       <nav className="no-scrollbar min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4 pb-24">
-        <NavList items={memberNavFor(showKarmaRecode)} pathname={pathname} />
+        <NavList items={memberNavFor(nav)} pathname={pathname} />
 
         {profile?.role === "recording_admin" && (
           <>

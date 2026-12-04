@@ -39,6 +39,7 @@ export const STAFF_BLOCKED_PATHS = [
   "/admin/dashboard",
   "/admin/billing",
   "/admin/members/karma-recode",
+  "/admin/members/courses",
   "/admin/members/create",
   "/admin/temp-password",
 ] as const
@@ -48,6 +49,7 @@ export const STAFF_BLOCKED_API = [
   "/api/admin/stats",
   "/api/admin/billing",
   "/api/admin/members/create",
+  "/api/admin/course-access",
   "/api/admin/temp-password",
 ] as const
 

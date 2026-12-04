@@ -3,16 +3,16 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
-import { mobileTabs } from "@/lib/nav"
+import { coursesOnlyTabs, mobileTabs } from "@/lib/nav"
 
 
-export function MobileNav() {
+export function MobileNav({ coursesOnly = false }: { coursesOnly?: boolean }) {
   const pathname = usePathname()
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-[#C89B3C]/20 bg-[#122015] pb-[env(safe-area-inset-bottom)] text-[#E8DDC8] shadow-2xl shadow-black/30 md:hidden">
       <div className="flex h-14 items-center justify-around">
-        {mobileTabs.map((tab) => {
+        {(coursesOnly ? coursesOnlyTabs : mobileTabs).map((tab) => {
           const isActive =
             pathname === tab.href || pathname.startsWith(tab.href + "/")
 
