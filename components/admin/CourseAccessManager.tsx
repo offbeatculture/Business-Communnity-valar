@@ -40,6 +40,7 @@ export function CourseAccessManager() {
   const [duration, setDuration] = useState<Duration>("lifetime")
   const [customDate, setCustomDate] = useState("")
   const [notes, setNotes] = useState("")
+  const [password, setPassword] = useState("")
   const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
 
@@ -100,24 +101,32 @@ export function CourseAccessManager() {
     const expires_at = expiryFor(duration, customDate)
     if (expires_at === undefined) return toast.error("Pick an end date")
     if (picked.size === 0) return toast.error("Tick at least one course")
+    if (password && password.length < 8) return toast.error("Password must be at least 8 characters")
     setSaving(true)
     try {
       const res = await fetch("/api/admin/course-access", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, full_name: name, folder_ids: [...picked], expires_at, notes: notes || undefined }),
+        body: JSON.stringify({ email, full_name: name, folder_ids: [...picked], expires_at, notes: notes || undefined, password: password || undefined }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? "Failed")
+      const courses = `${picked.size} course${picked.size === 1 ? "" : "s"}`
       toast.success(
-        data.created
-          ? `Account created and ${picked.size} course${picked.size === 1 ? "" : "s"} added. Press “Send login email” when ready.`
-          : `${picked.size} course${picked.size === 1 ? "" : "s"} added to the existing account.`
+        data.passwordSet
+          ? `Account created with your password and ${courses} added. They can sign in at the login page now.`
+          : data.created
+            ? `Account created and ${courses} added. Press “Send login email” when ready.`
+            : `${courses} added to the existing account.`
       )
+      if (data.passwordSkipped) {
+        toast.warning("This email already had an account, so its password was not changed. Use Members → Temp Password if needed.")
+      }
       setEmail("")
       setName("")
       setPicked(new Set())
       setNotes("")
+      setPassword("")
       await load()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed")
@@ -198,6 +207,21 @@ export function CourseAccessManager() {
             <label className="space-y-1 text-sm">
               <span className="font-medium">Full name</span>
               <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder="As it should appear in the portal" />
+            </label>
+            <label className="space-y-1 text-sm sm:col-span-2">
+              <span className="font-medium">Password (optional)</span>
+              <Input
+                type="text"
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={72}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="At least 8 characters — leave blank to send a login email instead"
+              />
+              <span className="block text-xs text-muted-foreground">
+                Used only when a new account is created. An existing account keeps its current password.
+              </span>
             </label>
           </div>
 

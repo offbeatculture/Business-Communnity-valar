@@ -4,7 +4,9 @@
 //          account, plus the folders that can be granted.
 // POST   — grant one or more folders to an email. Creates the portal account
 //          when there isn't one (no email is sent — the admin presses
-//          "Send login email" separately).
+//          "Send login email" separately). An optional password is set on a
+//          NEW account only; an existing account's password is never changed
+//          here (use Temp Password for that).
 // PATCH  — change one grant's end date (null = lifetime).
 // DELETE — remove one grant (?id=).
 
@@ -20,6 +22,8 @@ const grantSchema = z.object({
   /** ISO date-time, or null for lifetime. */
   expires_at: z.iso.datetime().nullable(),
   notes: z.string().max(500).optional(),
+  /** Optional sign-in password for a new account. */
+  password: z.string().min(8).max(72).optional(),
 })
 
 const patchSchema = z.object({
@@ -86,7 +90,7 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid input", details: parsed.error.issues }, { status: 400 })
   }
-  const { email, full_name, folder_ids, expires_at, notes } = parsed.data
+  const { email, full_name, folder_ids, expires_at, notes, password } = parsed.data
   const admin = createAdminClient()
 
   // 1. Make sure the person has an account.
@@ -97,13 +101,18 @@ export async function POST(request: Request) {
       email,
       email_confirm: true,
       user_metadata: { full_name },
+      ...(password ? { password } : {}),
     })
     if (createErr || !newUser?.user) {
       return NextResponse.json({ error: createErr?.message ?? "Could not create the account" }, { status: 500 })
     }
     userId = newUser.user.id
     created = true
-    await admin.from("profiles").upsert({ user_id: userId, full_name }, { onConflict: "user_id" })
+    // password_set drives the /set-password redirect: an admin-chosen password
+    // counts as set, so the buyer goes straight in.
+    await admin
+      .from("profiles")
+      .upsert({ user_id: userId, full_name, ...(password ? { password_set: true } : {}) }, { onConflict: "user_id" })
   }
 
   const { data: profile } = await admin.from("profiles").select("id").eq("user_id", userId).maybeSingle()
@@ -126,11 +135,19 @@ export async function POST(request: Request) {
     targetUserId: userId as string,
     targetProfileId: profile?.id ?? null,
     action: "grant_course_access",
-    detail: { email, folder_ids, expires_at, account_created: created },
+    // Whether a password was set, never the password itself.
+    detail: { email, folder_ids, expires_at, account_created: created, password_set_by_admin: created && !!password },
     note: notes ?? null,
   })
 
-  return NextResponse.json({ ok: true, created, profileId: profile?.id ?? null })
+  return NextResponse.json({
+    ok: true,
+    created,
+    passwordSet: created && !!password,
+    // A password was typed but the account already existed, so it was left alone.
+    passwordSkipped: !created && !!password,
+    profileId: profile?.id ?? null,
+  })
 }
 
 export async function PATCH(request: Request) {
