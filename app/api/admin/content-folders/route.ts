@@ -8,6 +8,8 @@ const CreateFolderSchema = z.object({
   description: z.string().optional().nullable(),
   // Created from the Karma Recode content page.
   is_karma_recode: z.boolean().optional(),
+  // Created from the Courses page.
+  is_course: z.boolean().optional(),
 })
 
 function createSlug(name: string) {
@@ -67,7 +69,11 @@ export async function GET() {
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: false })
 
-    let { data, error } = await load(`${columns}, is_karma_recode`)
+    let { data, error } = await load(`${columns}, is_karma_recode, is_course`)
+    // Before the course-folders migration runs, is_course doesn't exist yet.
+    if (error?.message.includes("is_course")) {
+      ;({ data, error } = await load(`${columns}, is_karma_recode`))
+    }
     // Before the Karma Recode migration runs, the column doesn't exist yet.
     if (error?.message.includes("is_karma_recode")) {
       ;({ data, error } = await load(columns))
@@ -119,11 +125,26 @@ export async function POST(request: Request) {
     const baseSlug = createSlug(folderName)
 
     const wantsKarmaRecode = parsed.data.is_karma_recode === true
+    const wantsCourse = parsed.data.is_course === true
+    const extra = `${wantsKarmaRecode ? ", is_karma_recode" : ""}${wantsCourse ? ", is_course" : ""}`
     const { data: existingFolder } = await admin
       .from("content_folders")
-      .select(`id, name, slug, description, cover_image_url, sort_order, parent_id, created_at${wantsKarmaRecode ? ", is_karma_recode" : ""}`)
+      .select(`id, name, slug, description, cover_image_url, sort_order, parent_id, created_at, is_karma_recode${wantsCourse ? ", is_course" : ""}`)
       .ilike("name", folderName)
       .maybeSingle()
+
+    // A course folder's name can't be reused by another section, and the
+    // other way round.
+    if (existingFolder && wantsCourse !== !!(existingFolder as { is_course?: boolean }).is_course) {
+      return NextResponse.json(
+        {
+          error: wantsCourse
+            ? `There's already a non-course folder called "${folderName}". Pick another name, or tick "Sold as a course" on that folder.`
+            : `There's already a course called "${folderName}". Pick another name.`,
+        },
+        { status: 409 }
+      )
+    }
 
     // Names are unique across both halves; don't hand back a Recordings
     // folder to the Karma Recode page (or the other way round).
@@ -149,8 +170,9 @@ export async function POST(request: Request) {
         slug: baseSlug,
         description: parsed.data.description?.trim() || null,
         ...(wantsKarmaRecode ? { is_karma_recode: true } : {}),
+        ...(wantsCourse ? { is_course: true } : {}),
       })
-      .select(`id, name, slug, description, cover_image_url, sort_order, parent_id, created_at${wantsKarmaRecode ? ", is_karma_recode" : ""}`)
+      .select(`id, name, slug, description, cover_image_url, sort_order, parent_id, created_at${extra}`)
       .single()
 
     if (error) {

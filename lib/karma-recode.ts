@@ -1,7 +1,7 @@
 import "server-only"
 
 import { createClient } from "@/lib/supabase/server"
-import { karmaRecodeFolderIds } from "@/lib/folder-tree"
+import { courseFolderIds, karmaRecodeFolderIds } from "@/lib/folder-tree"
 
 // Karma Recode: buyers get Lifinity plus a members-only "Karma Recode" tab
 // for one year from purchase. Purchases before 1 June 2026 count from
@@ -43,20 +43,25 @@ export async function getKarmaRecodeAccess(): Promise<KarmaRecodeAccess> {
 }
 
 /**
- * Ids of every Karma Recode folder. Used to keep Karma Recode videos out of
- * the normal library, the dashboard and search, even for people who can
- * watch them — they live in their own tab.
+ * Ids of every Karma Recode folder and every paid course folder. Used to keep
+ * those videos out of the normal library, the dashboard and search, even for
+ * people who can watch them — they live in their own tabs.
  */
 export async function fetchKarmaRecodeFolderIds(): Promise<string[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from("content_folders")
-    .select("id, name, parent_id, sort_order, created_at, is_karma_recode")
+  const columns = "id, name, parent_id, sort_order, created_at, is_karma_recode"
+  let { data, error } = await supabase.from("content_folders").select(`${columns}, is_course`)
+  // Before the course-folders migration runs, is_course doesn't exist yet.
+  if (error?.message.includes("is_course")) {
+    ;({ data, error } = await supabase.from("content_folders").select(columns))
+  }
   if (error) {
     // Column missing = migration not run yet = nothing is Karma Recode.
     return []
   }
-  return [...karmaRecodeFolderIds(data ?? [])]
+  const rows = (data ?? []) as Parameters<typeof karmaRecodeFolderIds>[0] &
+    Parameters<typeof courseFolderIds>[0]
+  return [...new Set([...karmaRecodeFolderIds(rows), ...courseFolderIds(rows)])]
 }
 
 /**

@@ -7,7 +7,7 @@ import { ContentFilters } from "@/components/content/ContentFilters"
 import { PlaylistPlayer } from "@/components/content/PlaylistPlayer"
 import { PlayerSkeleton } from "@/components/content/PlayerSkeleton"
 import { LibraryGrid, type LibraryEntry } from "@/components/content/LibraryGrid"
-import { childrenOf, descendantIds, folderPath, karmaRecodeFolderIds } from "@/lib/folder-tree"
+import { childrenOf, descendantIds, folderPath, foldersInScope } from "@/lib/folder-tree"
 import { ArrowLeft } from "lucide-react"
 import type { ContentItem, VideoSummary } from "@/types"
 
@@ -66,6 +66,7 @@ type ContentFolder = {
   /** Recordings in this folder and every subfolder below it — what the card shows. */
   totalVideoCount: number
   is_karma_recode?: boolean
+  is_course?: boolean
 }
 
 export async function LibraryView({ params, scope }: Props) {
@@ -85,8 +86,8 @@ export async function LibraryView({ params, scope }: Props) {
 
   // Only this tab's folders. A Karma Recode folder inside an ordinary one
   // has its parent filtered out, so it shows at the top of the tab.
-  const krIds = karmaRecodeFolderIds(allFolders)
-  const folders = allFolders.filter((f) => (scope === "karma_recode") === krIds.has(f.id))
+  // Paid course folders appear in neither tab — only under My Courses.
+  const folders = foldersInScope(allFolders, scope)
 
   const selectedFolder = folderId
     ? folders.find((folder) => folder.id === folderId)
@@ -206,7 +207,11 @@ async function fetchFolders(): Promise<ContentFolder[]> {
       .order("created_at", { ascending: false })
       .returns<Omit<ContentFolder, "videoCount" | "totalVideoCount">[]>()
 
-  let { data: folders, error } = await load(`${columns}, is_karma_recode`)
+  let { data: folders, error } = await load(`${columns}, is_karma_recode, is_course`)
+  // Before the course-folders migration runs, is_course doesn't exist yet.
+  if (error?.message.includes("is_course")) {
+    ;({ data: folders, error } = await load(`${columns}, is_karma_recode`))
+  }
   // Before the Karma Recode migration runs the column doesn't exist; keep
   // the library working, with nothing marked Karma Recode.
   if (error?.message.includes("is_karma_recode")) {

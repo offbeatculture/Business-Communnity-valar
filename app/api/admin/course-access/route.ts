@@ -32,17 +32,19 @@ export async function GET() {
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status })
 
   const admin = createAdminClient()
-  const [{ data: grants, error }, { data: folders }] = await Promise.all([
+  const loadFolders = (select: string) =>
+    admin.from("content_folders").select(select).order("sort_order").order("name")
+  const [{ data: grants, error }, firstFolders] = await Promise.all([
     admin
       .from("course_access")
       .select("id, email, folder_id, expires_at, notes, created_at")
       .order("created_at", { ascending: false }),
-    admin
-      .from("content_folders")
-      .select("id, name, parent_id, is_karma_recode, sort_order")
-      .order("sort_order")
-      .order("name"),
+    loadFolders("id, name, parent_id, is_karma_recode, is_course, sort_order"),
   ])
+  // Before the course-folders migration runs, is_course doesn't exist yet.
+  const { data: folders } = firstFolders.error?.message.includes("is_course")
+    ? await loadFolders("id, name, parent_id, is_karma_recode, sort_order")
+    : firstFolders
 
   if (error) {
     return NextResponse.json(

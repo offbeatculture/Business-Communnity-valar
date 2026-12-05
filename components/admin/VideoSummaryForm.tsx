@@ -174,6 +174,7 @@ export function VideoSummaryForm({ categories, onSuccess, scope = "library" }: P
           name: newFolderName.trim(),
           description: newFolderDescription.trim() || null,
           ...(scope === "karma_recode" ? { is_karma_recode: true } : {}),
+          ...(scope === "course" ? { is_course: true } : {}),
         }),
       })
 

@@ -11,7 +11,7 @@ import {
 } from "@/components/admin/FolderManager"
 import { AdminContentTable } from "@/components/admin/AdminContentTable"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { FolderCog, Loader2, Sparkles, Video } from "lucide-react"
+import { FolderCog, GraduationCap, Loader2, Sparkles, Video } from "lucide-react"
 import { foldersInScope, type ContentScope } from "@/lib/folder-tree"
 import { toast } from "sonner"
 import type { ContentItem, Category } from "@/types"
@@ -20,10 +20,46 @@ import type { ContentItem, Category } from "@/types"
  * Uploading and organising recordings. "library" is the normal Recordings
  * section; "karma_recode" is the same tools working only on Karma Recode
  * folders, so the two never mix: each page shows, uploads into and moves
- * between its own folders only.
+ * between its own folders only. "course" is the same again for paid single
+ * courses (Admin → Courses).
  */
+const COPY = {
+  library: {
+    eyebrow: "Admin",
+    title: "Video Content Management",
+    blurb:
+      "Create and manage Dr Valar's breathwork session videos, YouTube summaries, and recording resources. Karma Recode videos are managed under Karma Recode Content, and paid courses under Courses.",
+    add: "Add Videos",
+    folders: "Folders",
+    videos: "All Videos",
+    empty: null,
+  },
+  karma_recode: {
+    eyebrow: "Members only",
+    title: "Karma Recode Content",
+    blurb:
+      "Videos here appear only in the Karma Recode tab, for Karma Recode members. They never show in Recordings.",
+    add: "Add Karma Recode Videos",
+    folders: "Karma Recode Folders",
+    videos: "Karma Recode Videos",
+    empty: "No Karma Recode folders yet.",
+  },
+  course: {
+    eyebrow: "Sold separately",
+    title: "All Courses",
+    blurb:
+      "Each top-level folder here is one course. Only people given the course under Course Buyers can watch it (under My Courses) — Lifinity and Karma Recode members don't see it unless they buy it. Course videos never show in Recordings or Karma Recode.",
+    add: "Add Course Videos",
+    folders: "Courses",
+    videos: "Course Videos",
+    empty: "No courses yet.",
+  },
+} as const
+
 export function AdminContentManager({ scope }: { scope: ContentScope }) {
   const isKr = scope === "karma_recode"
+  const isCourse = scope === "course"
+  const copy = COPY[scope]
   const [items, setItems] = useState<ContentItem[]>([])
   const [folders, setFolders] = useState<ContentFolder[]>([])
   const [categories, setCategories] = useState<Category[]>([])
@@ -89,7 +125,7 @@ export function AdminContentManager({ scope }: { scope: ContentScope }) {
   const scopedIds = new Set(scopedFolders.map((f) => f.id))
   const scopedItems = items.filter((item) => {
     const folderId = (item as { folder_id?: string | null }).folder_id ?? null
-    return folderId ? scopedIds.has(folderId) : !isKr
+    return folderId ? scopedIds.has(folderId) : scope === "library"
   })
 
   if (loading) {
@@ -103,16 +139,13 @@ export function AdminContentManager({ scope }: { scope: ContentScope }) {
   return (
     <div className="space-y-8">
       <div>
-        <p className="text-sm font-medium text-primary">{isKr ? "Members only" : "Admin"}</p>
+        <p className="text-sm font-medium text-primary">{copy.eyebrow}</p>
         <h1 className="mt-1 flex items-center gap-2 text-2xl font-bold">
           {isKr && <Sparkles className="size-6 text-primary" />}
-          {isKr ? "Karma Recode Content" : "Video Content Management"}
+          {isCourse && <GraduationCap className="size-6 text-primary" />}
+          {copy.title}
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {isKr
-            ? "Videos here appear only in the Karma Recode tab, for Karma Recode members. They never show in Recordings."
-            : "Create and manage Dr Valar's breathwork session videos, YouTube summaries, and recording resources. Karma Recode videos are managed under Karma Recode Content."}
-        </p>
+        <p className="mt-1 text-sm text-muted-foreground">{copy.blurb}</p>
       </div>
 
       {isKr && <BootcampSheetSync onSynced={refreshAll} />}
@@ -126,7 +159,7 @@ export function AdminContentManager({ scope }: { scope: ContentScope }) {
             </div>
 
             <div>
-              <CardTitle>{isKr ? "Add Karma Recode Videos" : "Add Videos"}</CardTitle>
+              <CardTitle>{copy.add}</CardTitle>
               <p className="mt-1 text-sm text-muted-foreground">
                 Add one video with a full AI summary, or paste a batch of
                 YouTube links to publish a whole month at once.
@@ -168,7 +201,7 @@ export function AdminContentManager({ scope }: { scope: ContentScope }) {
 
             <div>
               <CardTitle>
-                {isKr ? "Karma Recode Folders" : "Folders"} ({scopedFolders.length})
+                {copy.folders} ({scopedFolders.length})
               </CardTitle>
               <p className="mt-1 text-sm text-muted-foreground">
                 Rename a folder, set its cover, or tick several and move them
@@ -179,10 +212,16 @@ export function AdminContentManager({ scope }: { scope: ContentScope }) {
         </CardHeader>
 
         <CardContent>
-          {isKr && scopedFolders.length === 0 ? (
+          {copy.empty && scopedFolders.length === 0 ? (
             <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-              No Karma Recode folders yet. Create one with <strong>New folder</strong> in the
-              One video form above.
+              {copy.empty} Create one with <strong>New folder</strong> in the One video form above
+              {isCourse && (
+                <>
+                  , or tick <strong>Sold as a course</strong> on an existing folder in Recordings or
+                  Karma Recode Content
+                </>
+              )}
+              .
             </p>
           ) : (
             <FolderManager folders={scopedFolders} onChange={refreshAll} />
@@ -194,7 +233,7 @@ export function AdminContentManager({ scope }: { scope: ContentScope }) {
       <Card className="border-border/70 bg-card shadow-sm">
         <CardHeader>
           <CardTitle>
-            {isKr ? "Karma Recode Videos" : "All Videos"} ({scopedItems.length})
+            {copy.videos} ({scopedItems.length})
           </CardTitle>
         </CardHeader>
 

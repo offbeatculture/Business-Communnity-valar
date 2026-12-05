@@ -16,6 +16,8 @@ const UpdateFolderSchema = z
     sort_order: z.number().int().min(-999).max(999).optional(),
     // The folder and everything inside it move to the Karma Recode tab.
     is_karma_recode: z.boolean().optional(),
+    // The folder and everything inside it become a paid course (Admin → Courses).
+    is_course: z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: "Nothing to update",
@@ -48,6 +50,10 @@ export async function PATCH(request: Request, { params }: Params) {
       updates.is_karma_recode = parsed.data.is_karma_recode
     }
 
+    if (parsed.data.is_course !== undefined) {
+      updates.is_course = parsed.data.is_course
+    }
+
     if (parsed.data.sort_order !== undefined) {
       updates.sort_order = parsed.data.sort_order
     }
@@ -70,7 +76,7 @@ export async function PATCH(request: Request, { params }: Params) {
       .from("content_folders")
       .update(updates)
       .eq("id", id)
-      .select("id, name, slug, description, cover_image_url, sort_order, parent_id, created_at, is_karma_recode")
+      .select(`id, name, slug, description, cover_image_url, sort_order, parent_id, created_at, is_karma_recode${parsed.data.is_course !== undefined ? ", is_course" : ""}`)
       .single()
 
     if (error) {

@@ -167,14 +167,31 @@ export function karmaRecodeFolderIds<T extends FolderNode & { is_karma_recode?: 
   return ids
 }
 
-/** Which half of the content a page works on: the library or Karma Recode. */
-export type ContentScope = "library" | "karma_recode"
+/**
+ * Folders sold as single courses: every folder marked is_course, plus
+ * everything below it. They live only under Admin → Courses and My Courses.
+ */
+export function courseFolderIds<T extends FolderNode & { is_course?: boolean | null }>(
+  folders: T[]
+): Set<string> {
+  const ids = new Set<string>()
+  for (const f of folders) {
+    if (!f.is_course) continue
+    ids.add(f.id)
+    for (const d of descendantIds(folders, f.id)) ids.add(d)
+  }
+  return ids
+}
 
-/** Only the folders that belong to `scope`. */
-export function foldersInScope<T extends FolderNode & { is_karma_recode?: boolean | null }>(
-  folders: T[],
-  scope: ContentScope
-): T[] {
+/** Which part of the content a page works on: the library, Karma Recode or courses. */
+export type ContentScope = "library" | "karma_recode" | "course"
+
+/** Only the folders that belong to `scope`. A course folder belongs only to "course". */
+export function foldersInScope<
+  T extends FolderNode & { is_karma_recode?: boolean | null; is_course?: boolean | null },
+>(folders: T[], scope: ContentScope): T[] {
+  const course = courseFolderIds(folders)
+  if (scope === "course") return folders.filter((f) => course.has(f.id))
   const kr = karmaRecodeFolderIds(folders)
-  return folders.filter((f) => (scope === "karma_recode") === kr.has(f.id))
+  return folders.filter((f) => !course.has(f.id) && (scope === "karma_recode") === kr.has(f.id))
 }

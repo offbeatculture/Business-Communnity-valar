@@ -68,6 +68,7 @@ export function isItemActive(pathname: string, href: string) {
   if (href === "/admin") return pathname === "/admin"
   // Same for the billing index, which its sibling pages sit under.
   if (href === "/admin/billing") return pathname === "/admin/billing"
+  if (href === "/admin/courses") return pathname === "/admin/courses"
   return pathname === href || pathname.startsWith(href + "/")
 }
 
@@ -151,8 +152,16 @@ export const adminNav: NavEntry[] = [
       { label: "All Members", href: "/admin/members", icon: Users },
       { label: "Add Member", href: "/admin/members/create", icon: UserPlus },
       { label: "Karma Recode", href: "/admin/members/karma-recode", icon: Sparkles },
-      { label: "Course Access", href: "/admin/members/courses", icon: GraduationCap },
       { label: "Temp Password", href: "/admin/temp-password", icon: KeyRound },
+    ],
+  },
+  {
+    label: "Courses",
+    icon: GraduationCap,
+    match: ["/admin/courses"],
+    children: [
+      { label: "All Courses", href: "/admin/courses", icon: GraduationCap },
+      { label: "Course Buyers", href: "/admin/courses/buyers", icon: Users },
     ],
   },
   {

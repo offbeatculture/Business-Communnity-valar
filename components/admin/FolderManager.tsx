@@ -8,6 +8,7 @@ import {
   CornerDownRight,
   Folder,
   FolderInput,
+  GraduationCap,
   ImageIcon,
   Loader2,
   Save,
@@ -21,6 +22,7 @@ import { FolderPicker } from "@/components/admin/FolderPicker"
 import {
   descendantIds,
   flattenTree,
+  courseFolderIds,
   folderPathLabel,
   karmaRecodeFolderIds,
   moveFoldersError,
@@ -38,6 +40,8 @@ export type ContentFolder = {
   created_at: string
   /** This folder and everything inside it belong to the Karma Recode tab. */
   is_karma_recode?: boolean
+  /** This folder and everything inside it are a paid course (Admin → Courses). */
+  is_course?: boolean
 }
 
 /** Deeper than this and the cards get too narrow to edit comfortably. */
@@ -66,6 +70,7 @@ export function FolderManager({
 
   // Drop selections for folders that no longer exist (deleted elsewhere).
   const krIds = useMemo(() => karmaRecodeFolderIds(folders), [folders])
+  const courseIds = useMemo(() => courseFolderIds(folders), [folders])
 
   const liveSelected = useMemo(
     () => new Set([...selected].filter((id) => folders.some((f) => f.id === id))),
@@ -210,6 +215,7 @@ export function FolderManager({
             onToggle={() => toggle(folder.id)}
             onChanged={onChange}
             inheritsKarmaRecode={!folder.is_karma_recode && krIds.has(folder.id)}
+            inheritsCourse={!folder.is_course && courseIds.has(folder.id)}
           />
         </div>
       ))}
@@ -231,6 +237,7 @@ function FolderRow({
   onToggle,
   onChanged,
   inheritsKarmaRecode,
+  inheritsCourse,
 }: {
   folder: ContentFolder
   parentLabel: string | null
@@ -239,12 +246,15 @@ function FolderRow({
   onChanged: () => void | Promise<void>
   /** A folder above this one is marked Karma Recode. */
   inheritsKarmaRecode: boolean
+  /** A folder above this one is a course. */
+  inheritsCourse: boolean
 }) {
   const [name, setName] = useState(folder.name)
   const [description, setDescription] = useState(folder.description ?? "")
   const [coverUrl, setCoverUrl] = useState(folder.cover_image_url ?? "")
   const [sortOrder, setSortOrder] = useState(String(folder.sort_order))
   const [karmaRecode, setKarmaRecode] = useState(!!folder.is_karma_recode)
+  const [course, setCourse] = useState(!!folder.is_course)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -256,7 +266,8 @@ function FolderRow({
     description !== (folder.description ?? "") ||
     coverUrl !== (folder.cover_image_url ?? "") ||
     sortOrder !== String(folder.sort_order) ||
-    karmaRecode !== !!folder.is_karma_recode
+    karmaRecode !== !!folder.is_karma_recode ||
+    course !== !!folder.is_course
 
   async function handleSave() {
     if (!name.trim()) {
@@ -279,6 +290,8 @@ function FolderRow({
             ? Math.trunc(Number(sortOrder))
             : 0,
           is_karma_recode: karmaRecode,
+          // Only sent when changed, so saving works before the migration runs.
+          ...(course !== !!folder.is_course ? { is_course: course } : {}),
         }),
       })
 
@@ -514,6 +527,39 @@ function FolderRow({
                   <span className="mt-0.5 block text-xs text-muted-foreground">
                     This folder and everything inside it leave the Recordings library and appear only in the
                     Karma Recode tab, for Karma Recode members.
+                  </span>
+                </span>
+              </label>
+            )}
+          </div>
+
+          <div
+            className={`rounded-lg border px-3 py-2.5 text-sm ${
+              course || inheritsCourse ? "border-primary/40 bg-primary/5" : "border-border/70"
+            }`}
+          >
+            {inheritsCourse ? (
+              <p className="flex items-center gap-2 font-medium">
+                <GraduationCap className="size-4 text-primary" />
+                Course — because a folder above it is
+              </p>
+            ) : (
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={course}
+                  onChange={(e) => setCourse(e.target.checked)}
+                  className="mt-0.5 size-4 cursor-pointer accent-primary"
+                />
+                <span>
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <GraduationCap className="size-4 text-primary" />
+                    Sold as a course
+                  </span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    This folder and everything inside it move to Admin → Courses. Only people given this
+                    course under Course Buyers can watch it, under My Courses — not Lifinity or Karma Recode
+                    members.
                   </span>
                 </span>
               </label>

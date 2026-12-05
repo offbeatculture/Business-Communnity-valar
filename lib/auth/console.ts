@@ -40,6 +40,7 @@ export const STAFF_BLOCKED_PATHS = [
   "/admin/billing",
   "/admin/members/karma-recode",
   "/admin/members/courses",
+  "/admin/courses/buyers",
   "/admin/members/create",
   "/admin/temp-password",
 ] as const

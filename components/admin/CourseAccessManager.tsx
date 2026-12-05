@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { EmptyState, Panel, Pill } from "@/components/admin/billing/ui"
 
 type Grant = { id: string; email: string; folder_id: string; expires_at: string | null; notes: string | null; created_at: string }
-type Folder = { id: string; name: string; parent_id: string | null; is_karma_recode: boolean }
+type Folder = { id: string; name: string; parent_id: string | null; is_karma_recode: boolean; is_course?: boolean }
 type Person = { profileId: string | null; name: string | null; lastLogin: string | null }
 
 type Duration = "lifetime" | "365" | "180" | "90" | "custom"
@@ -66,11 +66,14 @@ export function CourseAccessManager() {
 
   const folderName = useMemo(() => new Map(folders.map((f) => [f.id, f.name])), [folders])
 
-  // Top-level folders first, children indented under their parent.
+  // Top-level folders first — courses (Admin → Courses) before everything
+  // else — children indented under their parent.
   const folderOptions = useMemo(() => {
     const out: { folder: Folder; depth: number }[] = []
     const walk = (parent: string | null, depth: number) => {
-      for (const f of folders.filter((x) => x.parent_id === parent)) {
+      const level = folders.filter((x) => x.parent_id === parent)
+      if (parent === null) level.sort((a, b) => Number(!!b.is_course) - Number(!!a.is_course))
+      for (const f of level) {
         out.push({ folder: f, depth })
         walk(f.id, depth + 1)
       }
@@ -219,6 +222,7 @@ export function CourseAccessManager() {
                     }}
                   />
                   <span>{folder.name}</span>
+                  {folder.is_course && <Pill tone="brand">Course</Pill>}
                   {folder.is_karma_recode && <Pill tone="brand">Karma Recode</Pill>}
                 </label>
               ))}
