@@ -15,6 +15,8 @@ type Report = {
   retitled: { bootcamp: string; title: string }[]
   skipped: { bootcamp: string; title: string; reason: string }[]
   waitingForLink: number
+  reordered?: number
+  notInSheet?: { bootcamp: string; title: string }[]
 }
 
 /** Pulls new bootcamp links from the Ops Playbook sheet right now. */
@@ -77,6 +79,7 @@ export function BootcampSheetSync({ onSynced }: { onSynced: () => void }) {
               Added <strong>{last.added.length}</strong>
               {last.foldersCreated.length > 0 && <> · new folders: {last.foldersCreated.join(", ")}</>}
               {last.retitled.length > 0 && <> · retitled {last.retitled.length}</>}
+              {!!last.reordered && <> · reordered {last.reordered}</>}
               {" · "}
               {last.waitingForLink} session{last.waitingForLink === 1 ? "" : "s"} still waiting for a link
             </p>
@@ -88,6 +91,18 @@ export function BootcampSheetSync({ onSynced }: { onSynced: () => void }) {
                   </li>
                 ))}
               </ul>
+            )}
+            {!!last.notInSheet?.length && (
+              <div className="mt-2 text-muted-foreground">
+                Not in the sheet (kept, moved to the bottom of their folder):
+                <ul className="list-disc pl-5">
+                  {last.notInSheet.map((n) => (
+                    <li key={n.bootcamp + n.title}>
+                      {n.bootcamp}: {n.title}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
             {last.skipped.length > 0 && (
               <ul className="mt-2 list-disc pl-5 text-amber-700 dark:text-amber-400">

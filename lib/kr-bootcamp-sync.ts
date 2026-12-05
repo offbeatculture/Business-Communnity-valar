@@ -3,16 +3,20 @@ import "server-only"
 // Karma Recode bootcamps — sync from the Ops Playbook sheet.
 //
 // The ops team keeps the bootcamp recordings in the "8 Bootcamps YT Links" tab:
-//   column C  Bootcamp   e.g. "1. Root Chakra Bootcamp"
-//   column D  Session    the video title
-//   column E  Link       YouTube link (filled in as each recording is ready)
+//   column A  Video ID     e.g. "KR-01"
+//   column B  Bootcamp     e.g. "Root Chakra / Muladhara Chakra"
+//   column C  Section      e.g. "Annamaya Kosha" (used as the title when D is blank)
+//   column D  Video Title  the title shown in the portal
+//   column F  YT Link      YouTube link, or "Pending" until the recording is ready
 //
 // Each run (Admin → Karma Recode Content → Sync now):
-//   - each bootcamp gets its own Karma Recode folder (created once, found again
-//     by its slug, so renaming the folder in the admin is safe);
-//   - every row with a YouTube link that isn't in the portal yet is added to
-//     that bootcamp's folder, published;
-//   - a video already in that folder gets its title refreshed from the sheet.
+//   - bootcamps map to their folders in the order they appear in the sheet
+//     (1st bootcamp → kr-bootcamp-sheet-1, …); a missing folder is created;
+//   - every linked row is in its bootcamp's folder exactly once. The same
+//     video may sit in several bootcamps (the "Common" videos), one copy each;
+//   - titles follow the sheet, and the folder plays in sheet order (row 1 on
+//     top). Videos in a bootcamp folder that the sheet no longer lists are
+//     left in place, moved to the bottom, and reported.
 // Nothing is ever deleted. Rows without a link are ignored until one is added.
 //
 // The sheet is read through its public CSV export ("anyone with the link can
@@ -38,6 +42,10 @@ export type BootcampSyncReport = {
   retitled: { bootcamp: string; title: string }[]
   skipped: { bootcamp: string; title: string; reason: string }[]
   waitingForLink: number
+  /** Videos whose position in their folder changed. */
+  reordered: number
+  /** Videos in a bootcamp folder that the sheet doesn't list (left in place, at the bottom). */
+  notInSheet: { bootcamp: string; title: string }[]
 }
 
 type SheetRow = { bootcamp: string; session: string; link: string; row: number }
@@ -87,19 +95,11 @@ const tidy = (s: string) => s.replace(/\s+/g, " ").trim()
 /** Fix the sheet's recurring "Affrimation" typo in titles. */
 const cleanTitle = (s: string) => tidy(s).replace(/affrimation/gi, "Affirmation")
 
-/** "1. Root Chakra Bootcamp" → 1; falls back to the order bootcamps appear in. */
-function bootcampNumber(name: string, fallback: number): number {
-  const m = name.match(/^(\d+)\s*[.)-]/)
-  return m ? Number(m[1]) : fallback
-}
+/** The n-th bootcamp in the sheet lives in folder kr-bootcamp-sheet-n. */
+const bootcampSlug = (n: number) => `kr-bootcamp-sheet-${n}`
 
-function bootcampSlug(name: string, n: number): string {
-  return `kr-bootcamp-sheet-${n}`.concat(
-    /^\d+\s*[.)-]/.test(name)
-      ? ""
-      : "-" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
-  )
-}
+/** "Pending", "Need to upload on YT" and the like are not links yet. */
+const isLink = (s: string) => /^https?:\/\//i.test(s)
 
 async function readSheet(): Promise<SheetRow[]> {
   const res = await fetch(CSV_URL, { cache: "no-store", redirect: "follow" })
@@ -111,26 +111,37 @@ async function readSheet(): Promise<SheetRow[]> {
 
   const rows = parseCsv(await res.text())
   const out: SheetRow[] = []
-  // The team often fills the Bootcamp cell only on a bootcamp's first row, so a
-  // blank cell means "same bootcamp as the row above". A fully blank row ends it.
+  // A blank Bootcamp cell means "same bootcamp as the row above"; a fully
+  // blank row ends it.
   let current = ""
   rows.forEach((cells, i) => {
-    const named = tidy(cells[2] ?? "")
-    const session = cleanTitle(cells[3] ?? "")
-    const link = tidy(cells[4] ?? "")
-    if (!named && !session && !link) {
+    const named = tidy(cells[1] ?? "")
+    const section = cleanTitle(cells[2] ?? "")
+    const title = cleanTitle(cells[3] ?? "")
+    const link = tidy(cells[5] ?? "")
+    if (!named && !section && !title && !link) {
       current = ""
       return
     }
     if (/^bootcamp$/i.test(named)) return // header
     if (named) current = named
+    const session = title || section
     if (!current || !session) return
-    out.push({ bootcamp: current, session, link, row: i + 1 })
+    out.push({ bootcamp: current, session, link: isLink(link) ? link : "", row: i + 1 })
   })
   return out
 }
 
-export async function syncKarmaRecodeBootcamps(): Promise<BootcampSyncReport> {
+/** Where a row sits in its folder: earlier rows get later times, so they list first. */
+const orderTime = (row: number) => new Date(ORDER_ANCHOR - row * 60_000).toISOString()
+
+/** Videos the sheet doesn't list go below everything it does. */
+const BOTTOM_ROW = 100_000
+
+export async function syncKarmaRecodeBootcamps(
+  opts: { dryRun?: boolean } = {}
+): Promise<BootcampSyncReport> {
+  const dryRun = opts.dryRun === true
   const rows = await readSheet()
   const admin = createAdminClient()
 
@@ -140,17 +151,16 @@ export async function syncKarmaRecodeBootcamps(): Promise<BootcampSyncReport> {
     retitled: [],
     skipped: [],
     waitingForLink: rows.filter((r) => !r.link).length,
+    reordered: 0,
+    notInSheet: [],
   }
 
-  // Bootcamps in sheet order.
+  // Bootcamps in sheet order → their folders, found by slug, created when missing.
   const bootcamps = [...new Set(rows.map((r) => r.bootcamp))]
-
-  // Each bootcamp's folder — found by slug, created when missing.
   const folderIdByBootcamp = new Map<string, string>()
   for (const [i, name] of bootcamps.entries()) {
-    const n = bootcampNumber(name, i + 1)
-    const slug = bootcampSlug(name, n)
-
+    const n = i + 1
+    const slug = bootcampSlug(n)
     const { data: existing } = await admin
       .from("content_folders")
       .select("id")
@@ -162,6 +172,11 @@ export async function syncKarmaRecodeBootcamps(): Promise<BootcampSyncReport> {
       continue
     }
 
+    report.foldersCreated.push(name)
+    if (dryRun) {
+      folderIdByBootcamp.set(name, `new:${slug}`)
+      continue
+    }
     const { data: created, error } = await admin
       .from("content_folders")
       .insert({
@@ -174,50 +189,55 @@ export async function syncKarmaRecodeBootcamps(): Promise<BootcampSyncReport> {
       })
       .select("id")
       .single()
-
     if (error || !created) throw new Error(`Could not create folder "${name}": ${error?.message}`)
     folderIdByBootcamp.set(name, created.id)
-    report.foldersCreated.push(name)
   }
 
-  // Rows that have a usable YouTube link.
-  const linked = rows
-    .filter((r) => r.link)
-    .map((r) => ({ ...r, videoId: extractVideoId(r.link) }))
-
-  for (const r of linked.filter((r) => !r.videoId)) {
-    report.skipped.push({ bootcamp: r.bootcamp, title: r.session, reason: `Not a YouTube link: ${r.link}` })
-  }
-
-  const withIds = linked.filter((r): r is typeof r & { videoId: string } => Boolean(r.videoId))
-  if (withIds.length === 0) return report
-
+  // Everything already in the bootcamp folders.
+  const folderIds = [...folderIdByBootcamp.values()].filter((id) => !id.startsWith("new:"))
   const { data: existingVideos, error: readError } = await admin
     .from("video_summaries")
-    .select("id, youtube_video_id, folder_id, title")
-    .in("youtube_video_id", withIds.map((r) => r.videoId))
+    .select("id, youtube_video_id, folder_id, title, created_at")
+    .in("folder_id", folderIds.length ? folderIds : ["00000000-0000-0000-0000-000000000000"])
   if (readError) throw new Error(`Could not read existing videos: ${readError.message}`)
 
-  const existingById = new Map((existingVideos ?? []).map((v) => [v.youtube_video_id as string, v]))
+  const key = (folderId: string, videoId: string) => `${folderId}|${videoId}`
+  const existingByKey = new Map(
+    (existingVideos ?? []).map((v) => [key(v.folder_id as string, v.youtube_video_id as string), v])
+  )
+  const bootcampByFolder = new Map([...folderIdByBootcamp].map(([b, f]) => [f, b]))
+
   const seen = new Set<string>()
   const toInsert: Record<string, unknown>[] = []
+  const updates: { id: string; patch: Record<string, unknown> }[] = []
 
-  for (const r of withIds) {
-    const folderId = folderIdByBootcamp.get(r.bootcamp)!
-    if (seen.has(r.videoId)) {
-      report.skipped.push({ bootcamp: r.bootcamp, title: r.session, reason: "Same link appears twice in the sheet" })
+  for (const r of rows.filter((r) => r.link)) {
+    const videoId = extractVideoId(r.link)
+    if (!videoId) {
+      report.skipped.push({ bootcamp: r.bootcamp, title: r.session, reason: `Not a YouTube link: ${r.link}` })
       continue
     }
-    seen.add(r.videoId)
+    const folderId = folderIdByBootcamp.get(r.bootcamp)!
+    const k = key(folderId, videoId)
+    if (seen.has(k)) {
+      report.skipped.push({ bootcamp: r.bootcamp, title: r.session, reason: "Same link twice in this bootcamp" })
+      continue
+    }
+    seen.add(k)
 
-    const existing = existingById.get(r.videoId)
+    const at = orderTime(r.row)
+    const existing = existingByKey.get(k)
     if (existing) {
-      if (existing.folder_id !== folderId) {
-        report.skipped.push({ bootcamp: r.bootcamp, title: r.session, reason: "Already in another portal folder" })
-      } else if (existing.title !== r.session) {
-        await admin.from("video_summaries").update({ title: r.session }).eq("id", existing.id)
+      const patch: Record<string, unknown> = {}
+      if (existing.title !== r.session) {
+        patch.title = r.session
         report.retitled.push({ bootcamp: r.bootcamp, title: r.session })
       }
+      if (new Date(existing.created_at as string).getTime() !== new Date(at).getTime()) {
+        patch.created_at = at
+        report.reordered++
+      }
+      if (Object.keys(patch).length) updates.push({ id: existing.id as string, patch })
       continue
     }
 
@@ -225,14 +245,32 @@ export async function syncKarmaRecodeBootcamps(): Promise<BootcampSyncReport> {
       folder_id: folderId,
       title: r.session,
       youtube_url: r.link,
-      youtube_video_id: r.videoId,
+      youtube_video_id: videoId,
       category: "recordings",
       is_published: true,
-      created_at: new Date(ORDER_ANCHOR - r.row * 60_000).toISOString(),
+      created_at: at,
     })
     report.added.push({ bootcamp: r.bootcamp, title: r.session })
   }
 
+  // In a bootcamp folder but not in the sheet: keep, move to the bottom.
+  for (const v of existingVideos ?? []) {
+    const k = key(v.folder_id as string, v.youtube_video_id as string)
+    if (seen.has(k)) continue
+    report.notInSheet.push({ bootcamp: bootcampByFolder.get(v.folder_id as string) ?? "?", title: v.title as string })
+    const at = orderTime(BOTTOM_ROW)
+    if (new Date(v.created_at as string).getTime() > new Date(at).getTime()) {
+      updates.push({ id: v.id as string, patch: { created_at: at } })
+      report.reordered++
+    }
+  }
+
+  if (dryRun) return report
+
+  for (const u of updates) {
+    const { error } = await admin.from("video_summaries").update(u.patch).eq("id", u.id)
+    if (error) throw new Error(`Could not update a video: ${error.message}`)
+  }
   if (toInsert.length > 0) {
     const { error } = await admin.from("video_summaries").insert(toInsert)
     if (error) throw new Error(`Could not save the new videos: ${error.message}`)
