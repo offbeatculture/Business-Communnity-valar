@@ -10,6 +10,7 @@ import {
   Clock,
   Eye,
   FileText,
+  Headphones,
   Play,
   Video,
 } from "lucide-react"
@@ -147,7 +148,29 @@ export function PlaylistPlayer({
         <div className="space-y-5">
           <div className="overflow-hidden rounded-2xl bg-black shadow-sm ring-1 ring-[#C89B3C]/15">
             <div className="aspect-video">
-              {!active.youtube_video_id ? (
+              {active.audio_path ? (
+                // Audio item: streamed through /api/content/[id]/audio, which
+                // only answers people allowed to read this recording.
+                <div className="flex h-full w-full flex-col items-center justify-center gap-5 bg-[#102719] px-6">
+                  {poster ? (
+                    <img src={poster} alt="" className="max-h-[55%] rounded-xl object-cover" />
+                  ) : (
+                    <span className="flex size-20 items-center justify-center rounded-full bg-[#D4A936]/15">
+                      <Headphones className="size-10 text-[#D4A936]" />
+                    </span>
+                  )}
+                  <audio
+                    key={active.id}
+                    controls
+                    preload="none"
+                    controlsList="nodownload"
+                    src={`/api/content/${active.id}/audio`}
+                    className="w-full max-w-md"
+                  >
+                    Your browser can&apos;t play this audio.
+                  </audio>
+                </div>
+              ) : !active.youtube_video_id ? (
                 <div className="flex h-full w-full items-center justify-center text-sm text-white/60">
                   This session has no video attached yet.
                 </div>
@@ -361,7 +384,11 @@ export function PlaylistPlayer({
                           />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center">
-                            <Video className="size-4 text-[#8A6A22]" />
+                            {lesson.audio_path ? (
+                              <Headphones className="size-4 text-[#8A6A22]" />
+                            ) : (
+                              <Video className="size-4 text-[#8A6A22]" />
+                            )}
                           </div>
                         )}
 

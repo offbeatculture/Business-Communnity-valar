@@ -58,6 +58,8 @@ export type VideoSummary = {
   title: string
   youtube_url: string
   youtube_video_id: string | null
+  /** Audio item: file path in the private resources bucket. Null/absent for YouTube videos. */
+  audio_path?: string | null
   category: string
   video_duration_minutes: number | null
   read_time_minutes: number | null
