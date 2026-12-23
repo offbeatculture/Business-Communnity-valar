@@ -65,6 +65,10 @@ type ContentFolder = {
   videoCount: number
   /** Recordings in this folder and every subfolder below it — what the card shows. */
   totalVideoCount: number
+  /** Of totalVideoCount, how many are audio items. */
+  totalAudioCount: number
+  /** Of videoCount, how many are audio items. */
+  audioCount: number
   is_karma_recode?: boolean
   is_course?: boolean
 }
@@ -131,7 +135,7 @@ export async function LibraryView({ params, scope }: Props) {
 
         <p className="text-sm font-medium leading-6 text-[#6F7358]">
           {selectedFolder
-            ? describeFolder(subfolders.length, selectedFolder.videoCount)
+            ? describeFolder(subfolders.length, selectedFolder.videoCount, selectedFolder.audioCount)
             : cfg.intro}
         </p>
       </div>
@@ -154,10 +158,15 @@ export async function LibraryView({ params, scope }: Props) {
             )}
 
             {subfolders.length > 0 && (
-              <LibraryGrid entries={buildEntries([], subfolders, cfg.basePath)} />
+              <section>
+                {showPlayer && <SectionLabel>Folders</SectionLabel>}
+                <LibraryGrid entries={buildEntries([], subfolders, cfg.basePath)} />
+              </section>
             )}
 
             {showPlayer && (
+              <section>
+              {subfolders.length > 0 && <SectionLabel>Sessions</SectionLabel>}
               <Suspense fallback={<PlayerSkeleton />}>
                 <PlaylistPlayer
                   title={selectedFolder?.name ?? "Recordings"}
@@ -168,6 +177,7 @@ export async function LibraryView({ params, scope }: Props) {
                   emptyBody="Once videos are added to this folder from the admin panel, they will play here."
                 />
               </Suspense>
+              </section>
             )}
           </>
         ) : (
@@ -184,13 +194,17 @@ export async function LibraryView({ params, scope }: Props) {
   )
 }
 
-function describeFolder(folderCount: number, videoCount: number) {
+function describeFolder(folderCount: number, itemCount: number, audioCount: number) {
   const parts: string[] = []
   if (folderCount > 0) {
     parts.push(`${folderCount} folder${folderCount === 1 ? "" : "s"}`)
   }
-  if (videoCount > 0 || folderCount === 0) {
-    parts.push(`${videoCount} recording${videoCount === 1 ? "" : "s"}`)
+  const videos = itemCount - audioCount
+  if (videos > 0 || (folderCount === 0 && audioCount === 0)) {
+    parts.push(`${videos} recording${videos === 1 ? "" : "s"}`)
+  }
+  if (audioCount > 0) {
+    parts.push(`${audioCount} audio${audioCount === 1 ? "" : "s"}`)
   }
   return `${parts.join(" and ")} inside this folder.`
 }
@@ -205,7 +219,7 @@ async function fetchFolders(): Promise<ContentFolder[]> {
       .select(select)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false })
-      .returns<Omit<ContentFolder, "videoCount" | "totalVideoCount">[]>()
+      .returns<Omit<ContentFolder, "videoCount" | "totalVideoCount" | "audioCount" | "totalAudioCount">[]>()
 
   let { data: folders, error } = await load(`${columns}, is_karma_recode, is_course`)
   // Before the course-folders migration runs, is_course doesn't exist yet.
@@ -230,30 +244,35 @@ async function fetchFolders(): Promise<ContentFolder[]> {
   // its own shows no image — it never borrows a recording's thumbnail.
   const { data: videos } = await supabase
     .from("video_summaries")
-    .select("id, folder_id")
+    .select("id, folder_id, audio_path")
     .eq("is_published", true)
     .not("folder_id", "is", null)
 
   const countMap = new Map<string, number>()
+  const audioMap = new Map<string, number>()
 
-  ;(videos ?? []).forEach((video) => {
+  ;((videos ?? []) as { folder_id: string | null; audio_path?: string | null }[]).forEach((video) => {
     if (!video.folder_id) return
     countMap.set(video.folder_id, (countMap.get(video.folder_id) ?? 0) + 1)
+    if (video.audio_path) audioMap.set(video.folder_id, (audioMap.get(video.folder_id) ?? 0) + 1)
   })
 
   const withCounts = (folders ?? []).map((folder) => ({
     ...folder,
     videoCount: countMap.get(folder.id) ?? 0,
+    audioCount: audioMap.get(folder.id) ?? 0,
   }))
 
   // A parent's card counts everything inside it, subfolders included —
   // otherwise a "2026" folder holding twelve months reads "0 videos".
   return withCounts.map((folder) => {
     let total = folder.videoCount
+    let audio = folder.audioCount
     for (const id of descendantIds(withCounts, folder.id)) {
       total += countMap.get(id) ?? 0
+      audio += audioMap.get(id) ?? 0
     }
-    return { ...folder, totalVideoCount: total }
+    return { ...folder, totalVideoCount: total, totalAudioCount: audio }
   })
 }
 
@@ -346,6 +365,7 @@ function buildEntries(
     description: folder.description,
     cover: folder.cover_image_url,
     videoCount: folder.totalVideoCount,
+    audioCount: folder.totalAudioCount,
     kind: "folder",
     sortOrder: folder.sort_order,
     createdAt: folder.created_at,
@@ -357,5 +377,14 @@ function buildEntries(
     (a, b) =>
       a.sortOrder - b.sortOrder ||
       new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  )
+}
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <h2 className="mb-4 flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#8A6A22]">
+      {children}
+      <span className="h-px flex-1 bg-[#C89B3C]/25" />
+    </h2>
   )
 }

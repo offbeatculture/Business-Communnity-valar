@@ -130,8 +130,10 @@ export function PlaylistPlayer({
   }
 
   // The playlist runs newest first, so the next item down the list is older.
+  // An all-audio playlist (a day-by-day challenge) reads as Previous / Next.
   const older = lessons[activeIndex + 1]
   const newer = lessons[activeIndex - 1]
+  const allAudio = lessons.every((lesson) => Boolean(lesson.audio_path))
 
   return (
     <div>
@@ -147,25 +149,39 @@ export function PlaylistPlayer({
         {/* ── Player column ─────────────────────────────────────────────── */}
         <div className="space-y-5">
           <div className="overflow-hidden rounded-2xl bg-black shadow-sm ring-1 ring-[#C89B3C]/15">
-            <div className="aspect-video">
+            {/* Audio gets more height on phones so the title and controls fit. */}
+            <div className={active.audio_path ? "h-72 sm:h-auto sm:aspect-video" : "aspect-video"}>
               {active.audio_path ? (
                 // Audio item: streamed through /api/content/[id]/audio, which
                 // only answers people allowed to read this recording.
-                <div className="flex h-full w-full flex-col items-center justify-center gap-5 bg-[#102719] px-6">
+                <div className="relative flex h-full w-full flex-col items-center justify-center gap-4 overflow-hidden bg-gradient-to-br from-[#1C3A28] via-[#163021] to-[#0F2418] px-5 sm:gap-5 sm:px-10">
+                  <div className="pointer-events-none absolute -right-16 -top-16 size-64 rounded-full bg-[#D4A936]/10" />
+                  <div className="pointer-events-none absolute -bottom-20 -left-12 size-56 rounded-full bg-[#D4A936]/5" />
+
                   {poster ? (
-                    <img src={poster} alt="" className="max-h-[55%] rounded-xl object-cover" />
+                    <img src={poster} alt="" className="relative max-h-[40%] rounded-xl object-cover shadow-lg" />
                   ) : (
-                    <span className="flex size-20 items-center justify-center rounded-full bg-[#D4A936]/15">
-                      <Headphones className="size-10 text-[#D4A936]" />
+                    <span className="relative flex size-16 items-center justify-center rounded-full bg-[#D4A936]/15 ring-1 ring-[#D4A936]/35 sm:size-20">
+                      <Headphones className="size-8 text-[#E6C463] sm:size-10" />
                     </span>
                   )}
+
+                  <div className="relative text-center">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D4A936]/80">
+                      {title}
+                    </p>
+                    <p className="mt-1 font-serif text-xl font-semibold text-[#F7ECD7] sm:text-2xl">
+                      {active.title}
+                    </p>
+                  </div>
+
                   <audio
                     key={active.id}
                     controls
                     preload="none"
                     controlsList="nodownload"
                     src={`/api/content/${active.id}/audio`}
-                    className="w-full max-w-md"
+                    className="relative w-full max-w-lg"
                   >
                     Your browser can&apos;t play this audio.
                   </audio>
@@ -222,8 +238,9 @@ export function PlaylistPlayer({
                 </h1>
 
                 <p className="mt-1 text-sm text-[#6F7358]">
-                  {title} · {lessons.length} session
-                  {lessons.length === 1 ? "" : "s"}, newest first
+                  {title} · {lessons.length} {allAudio ? "audio" : "session"}
+                  {lessons.length === 1 ? "" : "s"}
+                  {allAudio ? "" : ", newest first"}
                 </p>
               </div>
 
@@ -235,7 +252,7 @@ export function PlaylistPlayer({
                     className="inline-flex items-center gap-1.5 rounded-full border border-[#C89B3C]/30 px-4 py-2 text-sm font-semibold text-[#6B4F16] transition hover:bg-[#E8DDC8]"
                   >
                     <ArrowLeft className="size-4" />
-                    Newer
+                    {allAudio ? "Previous" : "Newer"}
                   </button>
                 )}
 
@@ -245,7 +262,7 @@ export function PlaylistPlayer({
                     onClick={() => select(older.id)}
                     className="inline-flex items-center gap-1.5 rounded-full bg-[#D4A936] px-4 py-2 text-sm font-semibold text-[#2F271C] transition hover:bg-[#C89B3C]"
                   >
-                    Older
+                    {allAudio ? "Next" : "Older"}
                     <ArrowRight className="size-4" />
                   </button>
                 )}
@@ -265,13 +282,20 @@ export function PlaylistPlayer({
                 </span>
               )}
 
-              <span>
-                {new Date(active.created_at).toLocaleDateString("en-IN", {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                })}
-              </span>
+              {active.audio_path ? (
+                <span className="inline-flex items-center gap-1">
+                  <Headphones className="size-3.5" />
+                  Audio
+                </span>
+              ) : (
+                <span>
+                  {new Date(active.created_at).toLocaleDateString("en-IN", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}
+                </span>
+              )}
             </div>
 
             <Tabs defaultValue="about" className="mt-5" key={active.id}>
@@ -353,7 +377,8 @@ export function PlaylistPlayer({
               </h2>
 
               <p className="mt-0.5 text-xs text-[#6F7358]">
-                {lessons.length} session{lessons.length === 1 ? "" : "s"}
+                {lessons.length} {allAudio ? "audio" : "session"}
+                {lessons.length === 1 ? "" : "s"}
               </p>
             </div>
 
@@ -383,13 +408,20 @@ export function PlaylistPlayer({
                             className="h-full w-full object-cover"
                           />
                         ) : (
-                          <div className="flex h-full w-full items-center justify-center">
-                            {lesson.audio_path ? (
-                              <Headphones className="size-4 text-[#8A6A22]" />
-                            ) : (
+                          lesson.audio_path ? (
+                            <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 bg-gradient-to-br from-[#1C3A28] to-[#0F2418]">
+                              <Headphones className="size-4 text-[#E6C463]" />
+                              {lesson.video_duration_minutes ? (
+                                <span className="text-[10px] font-medium text-[#F7ECD7]/80">
+                                  {lesson.video_duration_minutes} min
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center">
                               <Video className="size-4 text-[#8A6A22]" />
-                            )}
-                          </div>
+                            </div>
+                          )
                         )}
 
                         {isActive && (
@@ -412,10 +444,13 @@ export function PlaylistPlayer({
                         </p>
 
                         <p className="mt-1 text-[11px] text-[#6F7358]">
-                          {new Date(lesson.created_at).toLocaleDateString(
-                            "en-IN",
-                            { day: "numeric", month: "short", year: "numeric" }
-                          )}
+                          {lesson.audio_path
+                            ? `Audio${lesson.video_duration_minutes ? ` · ${lesson.video_duration_minutes} min` : ""}`
+                            : new Date(lesson.created_at).toLocaleDateString("en-IN", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                              })}
                         </p>
 
                         {(lesson.resources?.length ?? 0) > 0 && (

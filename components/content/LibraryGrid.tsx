@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ArrowRight, Folder, Play, Video } from "lucide-react"
+import { ArrowRight, Folder, Headphones, Play, Video } from "lucide-react"
 
 /**
  * One grid for everything in the library.
@@ -22,10 +22,22 @@ export type LibraryEntry = {
    */
   cover: string | null
   videoCount: number
+  /** Of videoCount, how many are audio items. */
+  audioCount?: number
   kind: "course" | "folder"
   /** Lower sorts first. */
   sortOrder: number
   createdAt: string
+}
+
+/** "14 audios", "6 videos", or "6 videos · 14 audios". */
+function countLabel(entry: LibraryEntry) {
+  const audios = entry.audioCount ?? 0
+  const videos = entry.videoCount - audios
+  const parts: string[] = []
+  if (videos > 0 || audios === 0) parts.push(`${videos} video${videos === 1 ? "" : "s"}`)
+  if (audios > 0) parts.push(`${audios} audio${audios === 1 ? "" : "s"}`)
+  return parts.join(" · ")
 }
 
 export function LibraryGrid({ entries }: { entries: LibraryEntry[] }) {
@@ -49,7 +61,10 @@ export function LibraryGrid({ entries }: { entries: LibraryEntry[] }) {
 
   return (
     <div className="grid grid-cols-1 gap-x-5 gap-y-9 sm:grid-cols-2 xl:grid-cols-3">
-      {entries.map((entry) => (
+      {entries.map((entry) => {
+        const audioOnly = (entry.audioCount ?? 0) > 0 && entry.audioCount === entry.videoCount
+        const CoverIcon = audioOnly ? Headphones : entry.kind === "course" ? Video : Folder
+        return (
         <Link key={entry.id} href={entry.href} className="group block">
           <article className="space-y-3">
             <div className="relative aspect-video overflow-hidden rounded-2xl bg-[#F7F0E3] shadow-sm ring-1 ring-[#C89B3C]/15 transition group-hover:shadow-md">
@@ -60,8 +75,18 @@ export function LibraryGrid({ entries }: { entries: LibraryEntry[] }) {
                   className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                 />
               ) : (
-                // No cover set: a plain tile, deliberately empty.
-                <div className="h-full w-full bg-gradient-to-br from-[#F7F0E3] to-[#E8DDC8]" />
+                // No cover set: a calm branded tile with an icon for what's
+                // inside (headphones for audio-only folders).
+                <div className="relative flex h-full w-full flex-col items-center justify-center gap-3 overflow-hidden bg-gradient-to-br from-[#1C3A28] via-[#163021] to-[#0F2418] px-6 text-center">
+                  <div className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-[#D4A936]/10" />
+                  <div className="pointer-events-none absolute -bottom-12 -left-8 size-36 rounded-full bg-[#D4A936]/5" />
+                  <span className="relative flex size-14 items-center justify-center rounded-full bg-[#D4A936]/15 ring-1 ring-[#D4A936]/30">
+                    <CoverIcon className="size-6 text-[#E6C463]" />
+                  </span>
+                  <span className="relative line-clamp-2 font-serif text-lg font-semibold leading-snug text-[#F7ECD7]">
+                    {entry.title}
+                  </span>
+                </div>
               )}
 
               <div className="absolute inset-0 flex items-center justify-center bg-black/0 transition group-hover:bg-black/15">
@@ -77,7 +102,7 @@ export function LibraryGrid({ entries }: { entries: LibraryEntry[] }) {
               )}
 
               <div className="absolute bottom-2 right-2 rounded-md bg-black/80 px-2 py-1 text-[11px] font-medium text-white">
-                {entry.videoCount} video{entry.videoCount === 1 ? "" : "s"}
+                {countLabel(entry)}
               </div>
             </div>
 
@@ -92,22 +117,20 @@ export function LibraryGrid({ entries }: { entries: LibraryEntry[] }) {
                 </p>
               ) : (
                 <div className="mt-1 flex items-center gap-1.5 text-xs text-[#6F7358]">
-                  <Video className="size-3.5 shrink-0" />
-                  <span>
-                    {entry.videoCount} recording
-                    {entry.videoCount === 1 ? "" : "s"}
-                  </span>
+                  {audioOnly ? <Headphones className="size-3.5 shrink-0" /> : <Video className="size-3.5 shrink-0" />}
+                  <span>{countLabel(entry)}</span>
                 </div>
               )}
 
               <div className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#8A6A22]">
-                {entry.kind === "course" ? "Start watching" : "Open folder"}
+                {entry.kind === "course" ? "Start watching" : audioOnly ? "Start listening" : "Open folder"}
                 <ArrowRight className="size-3.5" />
               </div>
             </div>
           </article>
         </Link>
-      ))}
+        )
+      })}
     </div>
   )
 }
